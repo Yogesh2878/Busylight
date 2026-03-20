@@ -1,0 +1,1126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Busylight Controller</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #000000;
+      --surface: #161618;
+      --border: #2a2a2e;
+      --text: #e8e8ec;
+      --muted: #6b6b78;
+      --glow-green: #00ff88;
+      --glow-red: #ff3355;
+      --glow-blue: #3388ff;
+      --glow-purple: #bb44ff;
+      --glow-yellow: #ffcc00;
+      --glow-orange: #ff7700;
+      --btn-radius: 12px;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Space Mono', monospace;
+      overflow-x: hidden;
+    }
+
+    /* Animated background grid */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px);
+      background-size: 40px 40px;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    .container {
+      position: relative;
+      z-index: 1;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 40px 20px;
+      gap: 40px;
+    }
+
+    /* Header */
+    .header {
+      text-align: center;
+    }
+    .header h1 {
+      font-family: 'Syne', sans-serif;
+      font-size: clamp(2rem, 5vw, 3.5rem);
+      font-weight: 800;
+      letter-spacing: -1px;
+      line-height: 1;
+      background: linear-gradient(135deg, #fff 30%, #888);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .header p {
+      margin-top: 8px;
+      font-size: 1.2rem;
+      font-weight: bold;
+      color: var(--muted);
+      letter-spacing: 3px;
+      text-transform: uppercase;
+    }
+
+    /* Status bar */
+    .status-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--surface);
+      border: 2px solid var(--glow-green);
+      border-radius: 999px;
+      padding: 8px 20px;
+      font-size: 0.7rem;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: var(--glow-green);
+      box-shadow: 0 0 20px rgba(0,255,136,0.3), inset 0 0 15px rgba(0,255,136,0.08);
+    }
+    .status-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+      transition: background 0.4s, box-shadow 0.4s;
+    }
+    .status-dot.connected {
+      background: var(--glow-green);
+      box-shadow: 0 0 8px var(--glow-green);
+      animation: pulse-dot 2s ease-in-out infinite;
+    }
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+
+    /* Light preview orb */
+    .orb-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+    .orb {
+      width: 120px; height: 120px;
+      border-radius: 50%;
+      background: #1a1a1e;
+      border: 2px solid var(--border);
+      position: relative;
+      transition: background 0.4s, box-shadow 0.6s;
+      overflow: hidden;
+    }
+    .orb::after {
+      content: '';
+      position: absolute;
+      top: 15%; left: 20%;
+      width: 35%; height: 25%;
+      background: rgba(255,255,255,0.15);
+      border-radius: 50%;
+      transform: rotate(-30deg);
+    }
+    .orb.green  { background: #003322; box-shadow: 0 0 40px 10px rgba(0,255,136,0.4), inset 0 0 30px rgba(0,255,136,0.2); }
+    .orb.red    { background: #330011; box-shadow: 0 0 40px 10px rgba(255,51,85,0.4), inset 0 0 30px rgba(255,51,85,0.2); }
+    .orb.blue   { background: #001133; box-shadow: 0 0 40px 10px rgba(51,136,255,0.4), inset 0 0 30px rgba(51,136,255,0.2); }
+    .orb.purple { background: #220033; box-shadow: 0 0 40px 10px rgba(187,68,255,0.4), inset 0 0 30px rgba(187,68,255,0.2); }
+    .orb.off    { background: #1a1a1e; box-shadow: none; }
+
+    .orb.blink  { animation: blink-anim 0.8s step-start infinite; }
+    @keyframes blink-anim {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0.05; }
+    }
+
+    .orb.pulse  { animation: pulse-anim 1.4s ease-in-out infinite; }
+    @keyframes pulse-anim {
+      0%, 100% { opacity: 0.1; transform: scale(0.95); }
+      50% { opacity: 1; transform: scale(1.05); }
+    }
+
+    .orb.flash  { animation: flash-anim 0.6s ease-in-out infinite; }
+    @keyframes flash-anim {
+      0%, 49%  { background: #330011; box-shadow: 0 0 40px 10px rgba(255,51,85,0.4); }
+      50%, 100% { background: #001133; box-shadow: 0 0 40px 10px rgba(51,136,255,0.5); }
+    }
+
+    .orb.alert  { animation: alert-anim 0.5s ease-in-out infinite; }
+    @keyframes alert-anim {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50%      { opacity: 0.3; transform: scale(0.9); }
+    }
+
+    .orb-label {
+      font-size: 0.65rem;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .timer-wrap {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      gap: 20px;
+    }
+    .timer-display-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+    .timer-settings {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      background: var(--surface);
+      border: 2px solid var(--glow-blue);
+      border-radius: 12px;
+      padding: 16px;
+      width: 200px;
+      box-shadow: 0 0 20px rgba(51,136,255,0.2), inset 0 0 15px rgba(51,136,255,0.06);
+    }
+    .timer-settings label {
+      font-size: 0.75rem;
+      font-weight: bold;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--glow-blue);
+      margin-bottom: 4px;
+    }
+    .timer-settings select, .timer-settings button {
+      font-family: 'Space Mono', monospace;
+      font-size: 0.8rem;
+      font-weight: bold;
+      padding: 8px 14px;
+      border: 1.5px solid rgba(51,136,255,0.85);
+      border-radius: 6px;
+      background: rgba(10,10,15,0.75);
+      color: #ffffff;
+      outline: none;
+    }
+
+    .timer-settings select {
+      -webkit-appearance: none;
+      -moz-appearance: none;
+      appearance: none;
+    }
+
+    .timer-settings select option {
+      background: rgba(10,10,15,0.95);
+      color: #ffffff;
+    }
+    .timer-settings button {
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .timer-settings button:hover {
+      background: rgba(51,136,255,0.2);
+    }
+    .timer-display {
+      width: 120px; height: 120px;
+      border-radius: 50%;
+      background: #1a1a1e;
+      border: 2px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 2rem;
+      font-weight: bold;
+      color: var(--text);
+      font-family: 'Space Mono', monospace;
+      position: relative;
+      overflow: hidden;
+    }
+    .timer-display svg {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      transform: rotate(-90deg);
+    }
+    .timer-progress-circle {
+      transition: stroke-dashoffset 0.5s linear;
+      stroke: var(--glow-blue);
+      fill: none;
+      stroke-linecap: round;
+    }
+    .timer-display-text {
+      position: relative;
+      z-index: 1;
+    }
+    .timer-label {
+      font-size: 0.75rem;
+      font-weight: bold;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: #ffffff;
+      transition: color 0.3s, text-shadow 0.3s;
+    }
+    }
+    .timer-label.active {
+      color: #fff;
+      text-shadow: 0 0 15px rgba(51,136,255,0.8), 0 0 25px rgba(51,136,255,0.4);
+    }
+
+    /* Button panel */
+    .panel {
+      background: var(--surface);
+      border: 2px solid var(--glow-blue);
+      border-radius: 20px;
+      padding: 28px;
+      width: 100%;
+      max-width: 640px;
+      box-shadow: 0 0 30px rgba(51,136,255,0.25), inset 0 0 20px rgba(51,136,255,0.08);
+    }
+
+    .panel-title {
+      font-size: 1rem;
+      font-weight: bold;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: var(--glow-blue);
+      margin-bottom: 20px;
+      text-shadow: 0 0 10px rgba(51,136,255,0.5);
+    }
+
+    .btn-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+      gap: 12px;
+    }
+
+    .ctrl-btn {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 18px 10px;
+      border-radius: var(--btn-radius);
+      border: 1px solid var(--border);
+      background: #1c1c20;
+      color: var(--text);
+      font-family: 'Space Mono', monospace;
+      font-size: 0.65rem;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: transform 0.12s, border-color 0.2s, box-shadow 0.2s, background 0.2s;
+      outline: none;
+      overflow: hidden;
+    }
+    .ctrl-btn::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+    .ctrl-btn:hover { transform: translateY(-2px); }
+    .ctrl-btn:active { transform: scale(0.97); }
+    .ctrl-btn:disabled { opacity: 0.3; cursor: not-allowed; transform: none; }
+
+    .ctrl-btn .btn-icon { font-size: 1.4rem; line-height: 1; }
+
+    /* Per-button colors */
+    .ctrl-btn.green  { 
+      background: rgba(0,255,136,0.25);
+      border-color: rgba(0,255,136,0.6);
+      color: #ffffff;
+    }
+    .ctrl-btn.green:hover  { 
+      border-color: var(--glow-green); 
+      box-shadow: 0 0 20px rgba(0,255,136,0.4); 
+      background: rgba(0,255,136,0.35); 
+    }
+
+    .ctrl-btn.red    { 
+      background: rgba(255,51,85,0.25);
+      border-color: rgba(255,51,85,0.6);
+      color: #ffffff;
+    }
+    .ctrl-btn.red:hover    { 
+      border-color: var(--glow-red); 
+      box-shadow: 0 0 20px rgba(255,51,85,0.4); 
+      background: rgba(255,51,85,0.35); 
+    }
+
+    .ctrl-btn.purple { 
+      background: rgba(187,68,255,0.25);
+      border-color: rgba(187,68,255,0.6);
+      color: #ffffff;
+    }
+    .ctrl-btn.purple:hover { 
+      border-color: var(--glow-purple); 
+      box-shadow: 0 0 20px rgba(187,68,255,0.4); 
+      background: rgba(187,68,255,0.35); 
+    }
+
+    #pulse {
+      background: rgba(255,119,0,0.35);
+      border-color: rgba(255,119,0,0.6);
+      color: #ffffff;
+    }
+    #pulse:hover {
+      border-color: var(--glow-orange);
+      box-shadow: 0 0 20px rgba(255,119,0,0.5);
+      background: rgba(255,119,0,0.45);
+    }
+    @keyframes slow-flash {
+      0%, 100% { opacity: 0.5; }
+      50% { opacity: 1; }
+    }
+
+    #alert {
+      background: rgba(51,136,255,0.35);
+      border-color: rgba(51,136,255,0.6);
+      color: #ffffff;
+    }
+    #alert:hover {
+      border-color: var(--glow-blue);
+      box-shadow: 0 0 20px rgba(51,136,255,0.5);
+      background: rgba(51,136,255,0.45);
+    }
+    @keyframes blue-blink {
+      0%, 49% { 
+        background: rgba(51,136,255,0.45);
+        border-color: rgba(51,136,255,0.6);
+        box-shadow: 0 0 15px rgba(51,136,255,0.5);
+      }
+      50%, 100% { 
+        background: rgba(51,136,255,0.2);
+        border-color: rgba(51,136,255,0.3);
+        box-shadow: 0 0 8px rgba(51,136,255,0.2);
+      }
+    }
+
+    .ctrl-btn.blue   { 
+      background: rgba(51,136,255,0.25);
+      border-color: rgba(51,136,255,0.6);
+      color: #ffffff;
+    }
+    .ctrl-btn.blue:hover   { 
+      border-color: var(--glow-blue); 
+      box-shadow: 0 0 20px rgba(51,136,255,0.4); 
+      background: rgba(51,136,255,0.35); 
+    }
+
+    .ctrl-btn.yellow { 
+      background: rgba(255,204,0,0.25);
+      border-color: rgba(255,204,0,0.6);
+      color: #ffffff;
+    }
+    .ctrl-btn.yellow:hover { 
+      border-color: var(--glow-yellow); 
+      box-shadow: 0 0 20px rgba(255,204,0,0.4); 
+      background: rgba(255,204,0,0.35); 
+    }
+
+    .ctrl-btn.orange { 
+      background: rgba(255,119,0,0.25);
+      border-color: rgba(255,119,0,0.6);
+      color: #ffffff;
+    }
+    .ctrl-btn.orange:hover { 
+      border-color: var(--glow-orange); 
+      box-shadow: 0 0 20px rgba(255,119,0,0.4); 
+      background: rgba(255,119,0,0.35); 
+    }
+
+    #flash {
+      background: linear-gradient(to right, rgba(255,51,85,0.35), rgba(51,136,255,0.35));
+      border-color: rgba(255,51,85,0.6);
+      color: #ffffff;
+    }
+    #flash:hover {
+      background: linear-gradient(to right, rgba(255,51,85,0.45), rgba(51,136,255,0.45));
+      border-color: #ff3355;
+      box-shadow: 0 0 20px rgba(255,51,85,0.5);
+    }
+    @keyframes red-blue-flash {
+      0%, 49% { 
+        background: rgba(255,51,85,0.45);
+        border-color: rgba(255,51,85,0.6);
+        box-shadow: 0 0 15px rgba(255,51,85,0.4);
+      }
+      50%, 100% { 
+        background: rgba(51,136,255,0.45);
+        border-color: rgba(51,136,255,0.6);
+        box-shadow: 0 0 15px rgba(51,136,255,0.4);
+      }
+    }
+
+    #blink {
+      background: rgba(255,20,147,0.35);
+      border-color: rgba(255,20,147,0.6);
+      color: #ffffff;
+    }
+    #blink:hover {
+      border-color: rgba(255,20,147,1);
+      box-shadow: 0 0 20px rgba(255,20,147,0.5);
+      background: rgba(255,20,147,0.45);
+    }
+    @keyframes activity-blink {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0.4; }
+    }
+
+    .ctrl-btn.off-btn {
+      background: rgba(100,100,100,0.25);
+      border-color: rgba(100,100,100,0.6);
+      color: #ffffff;
+    }
+    .ctrl-btn.off-btn:hover {
+      background: rgba(100,100,100,0.35);
+      border-color: rgba(150,150,150,0.8);
+    }
+
+    .ctrl-btn.selected {
+      background: rgba(255,255,255,0.15) !important;
+      border-color: var(--glow-blue) !important;
+      box-shadow: 0 0 20px rgba(51,136,255,0.5) !important;
+    }
+
+    /* Allow button */
+    .allow-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+    .allow-btn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 16px 32px;
+      border-radius: var(--btn-radius);
+      border: 1px solid rgba(51,136,255,0.4);
+      background: rgba(51,136,255,0.08);
+      color: #7ab8ff;
+      font-family: 'Space Mono', monospace;
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: all 0.2s;
+      outline: none;
+    }
+    .allow-btn:hover {
+      background: rgba(51,136,255,0.18);
+      border-color: var(--glow-blue);
+      box-shadow: 0 0 24px rgba(51,136,255,0.25);
+      transform: translateY(-1px);
+    }
+    .allow-btn:active { transform: scale(0.98); }
+    .allow-hint {
+      font-size: 0.65rem;
+      color: var(--muted);
+      letter-spacing: 1px;
+    }
+
+    /* Hidden utility */
+    .hidden { display: none !important; }
+
+    /* Notification toast */
+    .toast {
+      position: fixed;
+      bottom: 30px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 10px 24px;
+      font-size: 0.7rem;
+      letter-spacing: 1px;
+      color: var(--text);
+      opacity: 0;
+      transition: opacity 0.3s, transform 0.3s;
+      pointer-events: none;
+      z-index: 100;
+      white-space: nowrap;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Footer */
+    .footer {
+      font-size: 0.6rem;
+      letter-spacing: 2px;
+      color: var(--muted);
+      text-transform: uppercase;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+
+  <div class="header">
+    <h1>BUSYLIGHT</h1>
+    <p>Control Your Busylight</p>
+  </div>
+
+  <!-- Status -->
+  <div class="status-bar">
+    <div class="status-dot" id="status-dot"></div>
+    <span id="status-text">No device connected</span>
+  </div>
+
+  <!-- Timer -->
+  <div class="timer-wrap">
+    <div class="timer-settings">
+      <label for="timer-minutes">Timer (min):</label>
+      <select id="timer-minutes">
+        <option value="1">1</option>
+        <option value="2">2</option>
+        <option value="3">3</option>
+        <option value="4">4</option>
+        <option value="5">5</option>
+        <option value="6">6</option>
+        <option value="7">7</option>
+        <option value="8">8</option>
+        <option value="9">9</option>
+        <option value="10">10</option>
+        <option value="15">15</option>
+        <option value="20">20</option>
+        <option value="25">25</option>
+        <option value="30">30</option>
+        <option value="35">35</option>
+        <option value="40">40</option>
+        <option value="45">45</option>
+        <option value="50">50</option>
+        <option value="55">55</option>
+        <option value="60">60</option>
+      </select>
+      <label for="timer-color">Color:</label>
+      <select id="timer-color">
+        <option value="green">Green</option>
+        <option value="yellow">Yellow</option>
+        <option value="purple">Purple</option>
+      </select>
+      <button id="start-timer">Start Timer</button>
+    </div>
+    <div class="timer-display-wrap">
+      <div class="timer-display" id="timer-display">
+        <svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
+          <circle class="timer-progress-circle" cx="60" cy="60" r="56" stroke-width="4" stroke-dasharray="351.858" stroke-dashoffset="351.858" id="timer-circle"/>
+        </svg>
+        <span class="timer-display-text">00:00</span>
+      </div>
+      <span class="timer-label" id="timer-label">SET TIMER</span>
+    </div>
+  </div>
+
+  <!-- Allow button (shown when not connected) -->
+  <div class="allow-wrap" id="allow-wrap">
+    <button class="allow-btn" id="allow">
+      <span>⚡</span> Allow USB Access
+    </button>
+    <span class="allow-hint">Click to select your Busylight device</span>
+  </div>
+
+  <!-- Control buttons (shown when connected) -->
+  <div class="panel hidden" id="device-panel">
+    <div class="panel-title">Light Controls</div>
+    <div class="btn-grid">
+      <button class="ctrl-btn green"  id="green">
+        <span class="btn-icon">✅</span> Available
+      </button>
+      <button class="ctrl-btn red"    id="red">
+        <span class="btn-icon">🚫</span> Busy
+      </button>
+      <button class="ctrl-btn purple" id="purple">
+        <span class="btn-icon">🏃</span> Away
+      </button>
+       <button class="ctrl-btn orange" id="pulse">
+        <span class="btn-icon">📞</span> Calls
+      </button>
+      <button class="ctrl-btn blue"   id="alert">
+        <span class="btn-icon">🚨</span> Emergency
+      </button>
+      <button class="ctrl-btn blue"   id="flash">
+        <span class="btn-icon">⚠️</span> Attention
+      </button>
+      <button class="ctrl-btn green" id="blink">
+        <span class="btn-icon">🧩</span> Activity
+      </button>
+     <button class="ctrl-btn yellow" id="yellow">
+        <span class="btn-icon">🍽️</span> Lunch
+      </button>
+      <button class="ctrl-btn off-btn" id="off">
+        <span class="btn-icon">⏻</span> Off
+      </button>
+    </div>
+  </div>
+
+  <div class="footer">WebHID API &nbsp;·&nbsp; Chrome / Edge required</div>
+
+</div>
+
+<!-- Toast notification -->
+<div class="toast" id="toast"></div>
+
+<!-- ─────────────────────────────────────────────
+     BUSYLIGHT SDK  (inlined from BusylightSDK_WebHID.js)
+───────────────────────────────────────────────── -->
+<script>
+// ── Timeout worker shim (inline blob) ──────────────────────────────────
+(function () {
+  var workerSrc = `
+    var timeouts = {};
+    self.onmessage = function(e){
+      var d = e.data;
+      if(d.command === 'setTimeout'){
+        timeouts[d.id] = self.setTimeout(function(){
+          self.postMessage({ id: d.id });
+          delete timeouts[d.id];
+        }, d.timeout);
+      } else if(d.command === 'clearTimeout'){
+        self.clearTimeout(timeouts[d.id]);
+        delete timeouts[d.id];
+      }
+    };
+  `;
+  var blob = new Blob([workerSrc], { type: 'application/javascript' });
+  var worker = new Worker(URL.createObjectURL(blob));
+  var timeoutId = 0;
+  var timeouts = {};
+
+  worker.addEventListener('message', function (evt) {
+    var id = evt.data.id;
+    if (timeouts[id]) {
+      var fn = timeouts[id].fn;
+      var args = timeouts[id].args;
+      fn.apply(null, args);
+      delete timeouts[id];
+    }
+  });
+
+  window._workerSetTimeout = function (fn, delay) {
+    var args = Array.prototype.slice.call(arguments, 2);
+    timeoutId += 1;
+    delay = delay || 0;
+    var id = timeoutId;
+    timeouts[id] = { fn: fn, args: args };
+    worker.postMessage({ command: 'setTimeout', id: id, timeout: delay });
+    return id;
+  };
+
+  window._workerClearTimeout = function (id) {
+    worker.postMessage({ command: 'clearTimeout', id: id });
+    delete timeouts[id];
+  };
+})();
+
+// ── Device filters ──────────────────────────────────────────────────────
+var deviceFilter  = { vendorId: 0x4d8,  productId: 0xf848 };
+var deviceFilter2 = { vendorId: 0x27BB, productId: 0x3BCD };
+var deviceFilter3 = { vendorId: 0x27BB, productId: 0x3BCA };
+var deviceFilter4 = { vendorId: 0x27BB, productId: 0x3BCF };
+var deviceFilter5 = { vendorId: 0x27BB, productId: 0x3BCE };
+var deviceFilter6 = { vendorId: 0x27BB, productId: 0x3bcb };
+
+// ── Colors ──────────────────────────────────────────────────────────────
+function BusylightColor(red, green, blue) {
+  this.rgbred   = red;
+  this.rgbgreen = green;
+  this.rgbblue  = blue;
+}
+var BusylightColor_Green  = new BusylightColor(0,   100, 0);
+var BusylightColor_Blue   = new BusylightColor(0,   0,   100);
+var BusylightColor_Red    = new BusylightColor(100, 0,   0);
+var BusylightColor_Yellow = new BusylightColor(100, 100, 0);
+var BusylightColor_Orange = new BusylightColor(100, 26,  0);
+var BusylightColor_Purple = new BusylightColor(70,  0,   87);
+
+// ── Command step ────────────────────────────────────────────────────────
+function BusylightCommandStep() {
+  this.NextStep       = 0;
+  this.RepeatInterval = 0;
+  this.Color          = new BusylightColor(0, 0, 0);
+  this.OnTimeSteps    = 0;
+  this.OffTimeSteps   = 0;
+  this.AudioByte      = 0;
+}
+
+// ── Soundclips / Volume ─────────────────────────────────────────────────
+var BusylightSoundclips = {
+  OpenOffice: 1, Quiet: 2, Funky: 3, FairyTale: 4,
+  KuandoTrain: 5, TelephoneNordic: 6, TelephoneOriginal: 7,
+  TelephonePickMeUp: 8, IM1: 9, IM2: 10
+};
+var BusylightVolume = { Max: 6, High: 5, Middle: 3, Low: 2, Mute: 0 };
+
+var BusylightPulseSequence = {
+  Color: BusylightColor_Red,
+  Step1: 3, Step2: 21, Step3: 36, Step4: 50,
+  Step5: 36, Step6: 21, Step7: 10
+};
+
+var outputReportId = 0x00;
+
+// ── SDK ─────────────────────────────────────────────────────────────────
+function BusylightSDK() {
+
+  this.device = null;
+
+  this.start = async function (showPicker, OnConnected) {
+    this.device = await this.getDevice(showPicker);
+    if (!this.device) return false;
+    if (this.device.opened) { OnConnected(); return true; }
+    await this.device.open();
+    console.log('Opened device: ' + this.device.productName);
+    this.device.addEventListener('inputreport', function (e) {
+      console.log(e.device.productName + ': input report ' + e.reportId);
+    });
+    this.SetTimer();
+    OnConnected();
+    return true;
+  };
+
+  this.getDevice = async function (showPicker) {
+    var prev = await this.getPreviousDevice();
+    if (prev) return prev;
+    if (showPicker) {
+      var opts = { filters: [deviceFilter, deviceFilter2, deviceFilter3, deviceFilter4, deviceFilter5, deviceFilter6] };
+      var devices = await navigator.hid.requestDevice(opts);
+      return devices[0];
+    }
+    return null;
+  };
+
+  this.getPreviousDevice = async function () {
+    var devices = await navigator.hid.getDevices();
+    for (var d of devices) {
+      if (d.vendorId === 0x27BB || d.vendorId === 0x4d8) {
+        return d;
+      }
+    }
+    return null;
+  };
+
+  this.GenerateCommands = function (steps) {
+    var bytes = new Uint8Array(64);
+    var counter = 0;
+    for (var i = 0; i < steps.length; i++) {
+      bytes[counter++] = ((steps[i].NextStep & 0xF0) === 0)
+        ? (steps[i].NextStep | 0x10) : steps[i].NextStep;
+      bytes[counter++] = steps[i].RepeatInterval;
+      if (steps[i].Color) {
+        bytes[counter++] = steps[i].Color.rgbred;
+        bytes[counter++] = steps[i].Color.rgbgreen;
+        bytes[counter++] = steps[i].Color.rgbblue;
+      }
+      bytes[counter++] = steps[i].OnTimeSteps;
+      bytes[counter++] = steps[i].OffTimeSteps;
+      bytes[counter++] = steps[i].AudioByte;
+    }
+    for (var j = counter; j < bytes.length; j++) bytes[j] = 0;
+    for (var k = 59; k <= 61; k++) bytes[k] = 0xff;
+    var checksum = 0;
+    for (var l = 0; l < 62; l++) checksum += bytes[l];
+    bytes[62] = Math.floor(checksum / 256);
+    bytes[63] = checksum % 256;
+    return bytes;
+  };
+
+  this.GetAudioByte = function (soundclip, volume) {
+    return 0x80 + (soundclip * 0x08) + volume;
+  };
+
+  this.WriteToDevice = function (bytes) {
+    if (!this.device) { console.warn('No device'); return; }
+    this.device.sendReport(outputReportId, bytes)
+      .then(() => console.log('Report sent'))
+      .catch(err => console.error('sendReport error', err));
+  };
+
+  this.SetTimer = function () {
+    var inst = this;
+    window._workerSetTimeout(function () {
+      var cmd = new BusylightCommandStep();
+      cmd.NextStep = 0x8F;
+      inst.WriteToDevice(inst.GenerateCommands([cmd]));
+      inst.SetTimer();
+    }, 10000);
+  };
+
+  this.GetPulseColor = function (intensity, color) {
+    var i = Math.min(100, intensity);
+    return new BusylightColor(
+      (color.rgbred   * i) / 100,
+      (color.rgbgreen * i) / 100,
+      (color.rgbblue  * i) / 100
+    );
+  };
+
+  this.ColorRGB = function (r, g, b) { this.Color(new BusylightColor(r, g, b)); };
+
+  this.Color = function (color) {
+    var cmd = new BusylightCommandStep();
+    cmd.Color = color; cmd.AudioByte = 128;
+    cmd.NextStep = 0; cmd.OffTimeSteps = 0;
+    cmd.OnTimeSteps = 1; cmd.RepeatInterval = 1;
+    this.WriteToDevice(this.GenerateCommands([cmd]));
+  };
+
+  this.Alert = function (color, soundclip, volume) {
+    var cmd = new BusylightCommandStep();
+    cmd.Color = color; cmd.AudioByte = this.GetAudioByte(soundclip, volume);
+    cmd.NextStep = 0; cmd.OffTimeSteps = 5;
+    cmd.OnTimeSteps = 3; cmd.RepeatInterval = 120;
+    this.WriteToDevice(this.GenerateCommands([cmd]));
+  };
+
+  this.Blink = function (color, ontime, offtime) {
+    var cmd = new BusylightCommandStep();
+    cmd.Color = color; cmd.AudioByte = 128;
+    cmd.NextStep = 0; cmd.OffTimeSteps = offtime;
+    cmd.OnTimeSteps = ontime; cmd.RepeatInterval = 0;
+    this.WriteToDevice(this.GenerateCommands([cmd]));
+  };
+
+  this.Pulse = function (sequence) {
+    var steps = [
+      { step: sequence.Step1, next: 1 },
+      { step: sequence.Step2, next: 2 },
+      { step: sequence.Step3, next: 3 },
+      { step: sequence.Step4, next: 4 },
+      { step: sequence.Step5, next: 5 },
+      { step: sequence.Step6, next: 6 },
+      { step: sequence.Step7, next: 0 },
+    ];
+    var cmds = steps.map(s => {
+      var c = new BusylightCommandStep();
+      c.Color = this.GetPulseColor(s.step, sequence.Color);
+      c.AudioByte = 128; c.NextStep = s.next;
+      c.OffTimeSteps = 0; c.OnTimeSteps = 1; c.RepeatInterval = 0;
+      return c;
+    });
+    this.WriteToDevice(this.GenerateCommands(cmds));
+  };
+
+  this.ColorWithFlash = function (color, flashcolor) {
+    var cmd1 = new BusylightCommandStep();
+    cmd1.Color = flashcolor; cmd1.AudioByte = 128;
+    cmd1.NextStep = 1; cmd1.OffTimeSteps = 0;
+    cmd1.OnTimeSteps = 5; cmd1.RepeatInterval = 1;
+
+    var cmd2 = new BusylightCommandStep();
+    cmd2.Color = color; cmd2.AudioByte = 128;
+    cmd2.NextStep = 0; cmd2.OffTimeSteps = 0;
+    cmd2.OnTimeSteps = 30; cmd2.RepeatInterval = 0;
+
+    this.WriteToDevice(this.GenerateCommands([cmd1, cmd2]));
+  };
+}
+</script>
+
+<!-- ─────────────────────────────────────────────
+     APP CONTROLLER
+───────────────────────────────────────────────── -->
+<script>
+(function () {
+  var sdk = new BusylightSDK();
+
+  var statusDot  = document.getElementById('status-dot');
+  var statusText = document.getElementById('status-text');
+  var allowWrap  = document.getElementById('allow-wrap');
+  var panel      = document.getElementById('device-panel');
+  var toast      = document.getElementById('toast');
+  var toastTimer = null;
+
+  function showToast(msg) {
+    toast.textContent = msg;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toast.classList.remove('show'); }, 2500);
+  }
+
+  var totalTime = 45 * 60;
+  var currentTime = totalTime;
+  var timerInterval = null;
+
+  var colorMap = {
+    'green': function() { sdk.ColorRGB(0, 100, 0); },
+    'red': function() { sdk.Color(BusylightColor_Red); },
+    'blue': function() { sdk.Color(BusylightColor_Blue); },
+    'purple': function() { sdk.Color(BusylightColor_Purple); },
+    'yellow': function() { sdk.Color(BusylightColor_Yellow); },
+    'orange': function() { sdk.Color(BusylightColor_Orange); }
+  };
+
+  var selectedColor = 'green';
+
+  function startTimer(minutes, color) {
+    if (timerInterval) clearInterval(timerInterval);
+    totalTime = minutes * 60;
+    currentTime = minutes * 60;
+    selectedColor = color;
+
+    // Immediately set the Busylight to red when the timer starts
+    if (sdk.device) colorMap['red']();
+
+    // Highlight the red button in light controls
+    document.querySelectorAll('.ctrl-btn').forEach(btn => btn.classList.remove('selected'));
+    document.getElementById('red').classList.add('selected');
+
+    // Reset progress circle
+    var progressCircle = document.getElementById('timer-circle');
+    if (progressCircle) {
+      progressCircle.style.strokeDashoffset = '351.858';
+    }
+
+    updateTimerDisplay();
+    document.getElementById('timer-label').classList.add('active');
+    document.getElementById('timer-label').textContent = 'RUNNING';
+    timerInterval = setInterval(function() {
+      currentTime--;
+      updateTimerDisplay();
+      if (currentTime <= 0) {
+        clearInterval(timerInterval);
+
+        // Use current dropdown selection at timer end (ensures it always matches what user chose)
+        var endColor = document.getElementById('timer-color').value;
+        if (sdk.device && colorMap[endColor]) colorMap[endColor]();
+
+        // Highlight the corresponding button in light controls
+        document.querySelectorAll('.ctrl-btn').forEach(btn => btn.classList.remove('selected'));
+        document.getElementById(endColor).classList.add('selected');
+
+        document.getElementById('timer-label').classList.add('active');
+        document.getElementById('timer-label').textContent = 'DONE';
+      }
+    }, 1000);
+  }
+
+  function updateTimerDisplay() {
+    var minutes = Math.floor(Math.max(0, currentTime) / 60);
+    var seconds = Math.max(0, currentTime) % 60;
+    document.querySelector('.timer-display-text').textContent = minutes.toString().padStart(2, '0') + ':' + seconds.toString().padStart(2, '0');
+    
+    // Update progress ring
+    var progressCircle = document.getElementById('timer-circle');
+    if (progressCircle && totalTime > 0) {
+      var progress = (totalTime - currentTime) / totalTime;
+      var circumference = 351.858;
+      var offset = circumference * (1 - progress);
+      progressCircle.style.strokeDashoffset = offset;
+    }
+  }
+
+  function onConnected() {
+    statusDot.classList.add('connected');
+    statusText.textContent = 'Device connected — ' + (sdk.device ? sdk.device.productName : '');
+    allowWrap.classList.add('hidden');
+    panel.classList.remove('hidden');
+    showToast('✓ Busylight connected');
+  }
+
+  // Try auto-connect on load
+  sdk.start(false, onConnected);
+
+  // Allow button
+  document.getElementById('allow').addEventListener('click', function () {
+    sdk.start(true, onConnected);
+  });
+
+  // ── Button handlers ────────────────────────────────────────────────────
+  document.getElementById('green').addEventListener('click', function () {
+    document.querySelectorAll('.ctrl-btn').forEach(btn => btn.classList.remove('selected'));
+    this.classList.add('selected');
+    sdk.ColorRGB(0, 100, 0);
+    showToast('Green');
+  });
+
+  document.getElementById('red').addEventListener('click', function () {
+    document.querySelectorAll('.ctrl-btn').forEach(btn => btn.classList.remove('selected'));
+    this.classList.add('selected');
+    sdk.Color(BusylightColor_Red);
+    showToast('Red');
+  });
+
+  document.getElementById('yellow').addEventListener('click', function () {
+    document.querySelectorAll('.ctrl-btn').forEach(btn => btn.classList.remove('selected'));
+    this.classList.add('selected');
+    sdk.Color(BusylightColor_Yellow);
+    showToast('Yellow');
+  });
+
+  document.getElementById('purple').addEventListener('click', function () {
+    document.querySelectorAll('.ctrl-btn').forEach(btn => btn.classList.remove('selected'));
+    this.classList.add('selected');
+    sdk.Color(BusylightColor_Purple);
+    showToast('Purple');
+  });
+
+  document.getElementById('alert').addEventListener('click', function () {
+    document.querySelectorAll('.ctrl-btn').forEach(btn => btn.classList.remove('selected'));
+    this.classList.add('selected');
+    sdk.Alert(BusylightColor_Blue, BusylightSoundclips.KuandoTrain, BusylightVolume.High);
+    showToast('Alert + Sound');
+  });
+
+  document.getElementById('blink').addEventListener('click', function () {
+    document.querySelectorAll('.ctrl-btn').forEach(btn => btn.classList.remove('selected'));
+    this.classList.add('selected');
+    sdk.Blink(BusylightColor_Green, 3, 3);
+    showToast('Green Blink');
+  });
+
+  document.getElementById('pulse').addEventListener('click', function () {
+    document.querySelectorAll('.ctrl-btn').forEach(btn => btn.classList.remove('selected'));
+    this.classList.add('selected');
+    sdk.Pulse(BusylightPulseSequence);
+    showToast('Pulsing');
+  });
+
+  document.getElementById('flash').addEventListener('click', function () {
+    document.querySelectorAll('.ctrl-btn').forEach(btn => btn.classList.remove('selected'));
+    this.classList.add('selected');
+    sdk.ColorWithFlash(BusylightColor_Red, BusylightColor_Blue);
+    showToast('Flash');
+  });
+
+  document.getElementById('off').addEventListener('click', function () {
+    document.querySelectorAll('.ctrl-btn').forEach(btn => btn.classList.remove('selected'));
+    this.classList.add('selected');
+    sdk.ColorRGB(0, 0, 0);
+    showToast('Off');
+  });
+  // Timer start button
+  document.getElementById('start-timer').addEventListener('click', function () {
+    var minutes = parseInt(document.getElementById('timer-minutes').value);
+    var color = document.getElementById('timer-color').value;
+    startTimer(minutes, color);
+    showToast('Timer started: ' + minutes + ' min, ' + color);
+  });})();
+</script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 name: Build EXE
 
-on: [push]
+on: index.html
 
 jobs:
   build:
